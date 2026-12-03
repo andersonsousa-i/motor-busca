@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pesquisar — Radix Tree</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      color: #f3f3f3;
+      /* Fundo escuro azulado inspirado na barra de tarefas */
+      background:
+        radial-gradient(circle at 20% 50%, #102a38 0%, transparent 50%),
+        radial-gradient(circle at 80% 50%, #1d1a38 0%, transparent 55%),
+        linear-gradient(90deg, #0b1822 0%, #131c31 50%, #1b182d 100%);
+    }
+
+    .search-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 420px;
+    }
+
+    /* Barra em formato cápsula (pill) estilo Windows 11 */
+    .search-pill {
+      display: flex;
+      align-items: center;
+      height: 46px;
+      padding: 4px 5px 4px 16px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.09);
+      backdrop-filter: blur(20px) saturate(140%);
+      -webkit-backdrop-filter: blur(20px) saturate(140%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        0 8px 24px rgba(0, 0, 0, 0.35);
+      transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .search-pill:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .search-pill:focus-within {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.28);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.18),
+        0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    .search-icon {
+      width: 18px;
+      height: 18px;
+      color: #d8dce3;
+      flex-shrink: 0;
+      margin-right: 12px;
+    }
+
+    #search {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #f3f5f8;
+      font-size: 15px;
+      font-family: inherit;
+      font-weight: 400;
+    }
+
+    #search::placeholder {
+      color: #cfd5df;
+      opacity: 0.9;
+    }
+
+    .clear-btn {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      margin-right: 6px;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: #c7ceda;
+      font-size: 13px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .clear-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+    .clear-btn.visible { display: flex; }
+
+    /* Ilustração direita (árvores em arco) */
+    .highlight-art {
+      width: 74px;
+      height: 36px;
+      border-radius: 999px;
+      overflow: hidden;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+    }
+
+    .highlight-art svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Menu suspenso minimalista de sugestões */
+    .dropdown {
+      position: absolute;
+      top: calc(100% + 10px);
+      left: 0;
+      right: 0;
+      background: rgba(28, 31, 42, 0.92);
+      backdrop-filter: blur(24px) saturate(150%);
+      -webkit-backdrop-filter: blur(24px) saturate(150%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.5);
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(-6px);
+      pointer-events: none;
+      transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+
+    .dropdown.open {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .results-list {
+      list-style: none;
+      padding: 6px;
+      max-height: 320px;
+      overflow-y: auto;
+    }
+
+    .result-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      position: relative;
+      font-size: 14px;
+      color: #e9edf3;
+      transition: background 0.1s ease;
+    }
+
+    .result-item:hover {
+      background: rgba(255, 255, 255, 0.07);
+    }
+
+    .result-item.selected {
+      background: rgba(255, 255, 255, 0.11);
+    }
+
+    .result-item.selected::before {
+      content: "";
+      position: absolute;
+      left: 2px;
+      top: 8px;
+      bottom: 8px;
+      width: 3px;
+      border-radius: 3px;
+      background: #60cdff;
+    }
+
+    .item-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .mini-icon {
+      width: 14px;
+      height: 14px;
+      color: #9aa5b8;
+      flex-shrink: 0;
+    }
+
+    .item-text {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .item-text mark {
+      background: transparent;
+      color: #70d2ff;
+      font-weight: 600;
+    }
+
+    .tag {
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      flex-shrink: 0;
+      font-weight: 600;
+    }
+    .tag.partial { background: rgba(152, 236, 101, 0.15); color: #a8f07b; }
+    .tag.fuzzy { background: rgba(255, 196, 61, 0.18); color: #ffd470; }
+
+    .empty-msg {
+      padding: 14px 16px;
+      font-size: 13px;
+      color: #9ca6b8;
+      text-align: center;
+    }
+
+    .dropdown-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(0, 0, 0, 0.2);
+      font-size: 11px;
+      color: #9aa5b8;
+    }
+  </style>
+</head>
+<body>
+  <div class="search-wrapper" id="wrapper">
+    <div class="search-pill">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="11" cy="11" r="7.2"></circle>
+        <line x1="20.5" y1="20.5" x2="16.4" y2="16.4"></line>
+      </svg>
+
+      <input id="search" type="text" placeholder="Pesquisar" autocomplete="off" autofocus />
+
+      <button id="clearBtn" class="clear-btn" title="Limpar (Esc)">✕</button>
+
+      <!-- Mini ilustração de árvores em arco (estilo Windows Search Highlights) -->
+      <div class="highlight-art" title="Motor Radix Tree">
+        <svg viewBox="0 0 96 48" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#74c3f5"/>
+              <stop offset="100%" stop-color="#e3f4ff"/>
+            </linearGradient>
+            <linearGradient id="path" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#d7c5b4"/>
+              <stop offset="100%" stop-color="#9e8777"/>
+            </linearGradient>
+          </defs>
+          <!-- Céu -->
+          <rect width="96" height="48" fill="url(#sky)"/>
+          <!-- Solo -->
+          <ellipse cx="48" cy="48" rx="54" ry="16" fill="#a88c72"/>
+          <!-- Troncos e raízes formando o arco -->
+          <path d="M18 44 Q24 26 36 20 L40 20 Q34 32 34 44 Z" fill="#8f5d32"/>
+          <path d="M78 44 Q72 26 60 20 L56 20 Q62 32 62 44 Z" fill="#8f5d32"/>
+          <path d="M26 44 Q32 28 40 22 L43 24 Q37 33 38 44 Z" fill="#b47a44"/>
+          <path d="M70 44 Q64 28 56 22 L53 24 Q59 33 58 44 Z" fill="#b47a44"/>
+          <!-- Árvores laterais pequenas -->
+          <rect x="11" y="30" width="3" height="12" fill="#8a5a32"/>
+          <rect x="82" y="30" width="3" height="12" fill="#8a5a32"/>
+          <!-- Abertura do túnel -->
+          <path d="M41 44 L41 29 A7 7 0 0 1 55 29 L55 44 Z" fill="#3a2315"/>
+          <path d="M44 44 L44 30 A4 4 0 0 1 52 30 L52 44 Z" fill="#d9f2ff"/>
+          <!-- Caminho -->
+          <polygon points="44,36 52,36 60,48 36,48" fill="url(#path)"/>
+          <!-- Copas verdes -->
+          <ellipse cx="12" cy="27" rx="9" ry="6" fill="#5e9c38"/>
+          <ellipse cx="84" cy="27" rx="9" ry="6" fill="#5e9c38"/>
+          <ellipse cx="32" cy="17" rx="16" ry="10" fill="#4f8b31"/>
+          <ellipse cx="64" cy="17" rx="16" ry="10" fill="#4f8b31"/>
+          <ellipse cx="48" cy="12" rx="22" ry="11" fill="#6ab042"/>
+          <ellipse cx="48" cy="9" rx="15" ry="6" fill="#87c956"/>
+        </svg>
+      </div>
+    </div>
+
+    <div class="dropdown" id="dropdown">
+      <ul class="results-list" id="results"></ul>
+      <div class="dropdown-footer" id="footer"></div>
+    </div>
+  </div>
+
+  <script>
+    const API = "http://127.0.0.1:8000";
+    const wrapper = document.getElementById("wrapper");
+    const input = document.getElementById("search");
+    const clearBtn = document.getElementById("clearBtn");
+    const dropdown = document.getElementById("dropdown");
+    const resultsEl = document.getElementById("results");
+    const footerEl = document.getElementById("footer");
+
+    let timeoutId;
+    let items = [];
+    let selectedIndex = -1;
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    function normalizeStr(str) {
+      return str.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    }
+
+    function highlightMatch(text, query) {
+      const cleanQ = normalizeStr(query.trim());
+      if (!cleanQ) return escapeHtml(text);
+
+      let normText = "";
+      const map = [];
+      for (let i = 0; i < text.length; i++) {
+        const cleanChar = normalizeStr(text[i]);
+        for (const ch of cleanChar) {
+          normText += ch;
+          map.push(i);
+        }
+      }
+
+      const pos = normText.indexOf(cleanQ);
+      if (pos === -1) return escapeHtml(text);
+
+      const start = map[pos];
+      const end = map[pos + cleanQ.length - 1] + 1;
+      return (
+        escapeHtml(text.slice(0, start)) +
+        `<mark>${escapeHtml(text.slice(start, end))}</mark>` +
+        escapeHtml(text.slice(end))
+      );
+    }
+
+    function render(metaText = "") {
+      if (!input.value.trim()) {
+        dropdown.classList.remove("open");
+        return;
+      }
+
+      dropdown.classList.add("open");
+
+      if (items.length === 0) {
+        resultsEl.innerHTML = `<li class="empty-msg">Sem resultados para "${escapeHtml(input.value)}"</li>`;
+        if (metaText) footerEl.innerHTML = metaText;
+        return;
+      }
+
+      const query = input.value;
+      resultsEl.innerHTML = items.map((item, idx) => {
+        let tagHtml = "";
+        if (item.match_type === "partial") {
+          tagHtml = `<span class="tag partial">Meio da frase</span>`;
+        } else if (item.match_type === "fuzzy") {
+          tagHtml = `<span class="tag fuzzy">~${item.distance} erro${item.distance > 1 ? "s" : ""}</span>`;
+        }
+
+        return `
+          <li class="result-item ${idx === selectedIndex ? "selected" : ""}" data-index="${idx}">
+            <div class="item-left">
+              <svg class="mini-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="7"></circle>
+                <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
+              </svg>
+              <span class="item-text">${highlightMatch(item.text, query)}</span>
+            </div>
+            ${tagHtml}
+          </li>
+        `;
+      }).join("");
+
+      if (metaText) footerEl.innerHTML = metaText;
+    }
+
+    async function fetchSuggestions(query) {
+      const clean = query.trim();
+      if (!clean) {
+        items = [];
+        selectedIndex = -1;
+        dropdown.classList.remove("open");
+        return;
+      }
+
+      const res = await fetch(`${API}/autocomplete?q=${encodeURIComponent(clean)}&limit=8`);
+      const data = await res.json();
+
+      items = data.suggestions;
+      selectedIndex = items.length > 0 ? 0 : -1;
+
+      const st = data.stats;
+      const meta = `<span>${data.time_ms} ms</span><span>Radix Tree: -${st.compression_pct}% nós</span>`;
+      render(meta);
+    }
+
+    async function selectItem(item) {
+      if (!item) return;
+      input.value = item.text;
+      clearBtn.classList.add("visible");
+      dropdown.classList.remove("open");
+
+      await fetch(`${API}/select`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ word: item.text, weight: 5 })
+      });
+    }
+
+    input.addEventListener("input", () => {
+      clearTimeout(timeoutId);
+      clearBtn.classList.toggle("visible", input.value.length > 0);
+      timeoutId = setTimeout(() => fetchSuggestions(input.value), 120);
+    });
+
+    input.addEventListener("focus", () => {
+      if (input.value.trim() && items.length > 0) {
+        dropdown.classList.add("open");
+      }
+    });
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" && items.length > 0) {
+        e.preventDefault();
+        selectedIndex = (selectedIndex + 1) % items.length;
+        render();
+        resultsEl.children[selectedIndex]?.scrollIntoView({ block: "nearest" });
+      } else if (e.key === "ArrowUp" && items.length > 0) {
+        e.preventDefault();
+        selectedIndex = (selectedIndex - 1 + items.length) % items.length;
+        render();
+        resultsEl.children[selectedIndex]?.scrollIntoView({ block: "nearest" });
+      } else if (e.key === "Enter" && selectedIndex >= 0 && items[selectedIndex]) {
+        e.preventDefault();
+        selectItem(items[selectedIndex]);
+      } else if (e.key === "Escape") {
+        input.value = "";
+        clearBtn.classList.remove("visible");
+        items = [];
+        selectedIndex = -1;
+        dropdown.classList.remove("open");
+      }
+    });
+
+    resultsEl.addEventListener("click", (e) => {
+      const li = e.target.closest(".result-item");
+      if (!li) return;
+      selectItem(items[Number(li.dataset.index)]);
+    });
+
+    clearBtn.addEventListener("click", () => {
+      input.value = "";
+      clearBtn.classList.remove("visible");
+      items = [];
+      dropdown.classList.remove("open");
+      input.focus();
+    });
+
+    // Fecha o menu se clicar fora da barra
+    document.addEventListener("click", (e) => {
+      if (!wrapper.contains(e.target)) {
+        dropdown.classList.remove("open");
+      }
+    });
+  </script>
+</body>
+</html>
